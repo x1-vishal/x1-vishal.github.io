@@ -4,12 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>WhatsApp Private Chat</title>
+    <title>Chat box</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
         body { background: #0b141a; height: 100vh; display: flex; justify-content: center; align-items: center; color: #e9edef; overflow: hidden; }
 
-        /* लॉक स्क्रीन */
         #lock-screen {
             background: #111b21;
             padding: 32px 24px;
@@ -43,10 +42,9 @@
             cursor: pointer; transition: 0.2s;
         }
         #lock-screen button:hover { background: #06cf9c; }
-        #error-msg { color: #f15c6d; font-size: 12.5px; margin-top: 10px; display: none; }
+        #error-msg { color: #f15c6d; font-size: 12.5px; margin-top: 10px; display: none; line-height: 1.4; }
         #lock-reason { color: #ffbc38; font-size: 12px; margin-top: 10px; display: none; line-height: 1.4; }
 
-        /* WhatsApp चैट कंटेनर */
         #chat-screen {
             display: none; flex-direction: column; width: 100%; max-width: 480px;
             height: 100vh; background: #0b141a; position: relative;
@@ -55,7 +53,6 @@
             #chat-screen { height: 94vh; border-radius: 14px; overflow: hidden; border: 1px solid #202c33; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }
         }
 
-        /* WhatsApp हेडर */
         .wa-header {
             background: #202c33; padding: 10px 14px; display: flex;
             align-items: center; justify-content: space-between; z-index: 5;
@@ -81,7 +78,6 @@
         }
         .wa-lock-btn:hover { background: rgba(241, 92, 109, 0.12); }
 
-        /* WhatsApp चैट बैकग्राउंड */
         #messages {
             flex: 1; padding: 14px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
             background-color: #0b141a;
@@ -89,7 +85,6 @@
             background-size: 22px 22px;
         }
 
-        /* मैसेज बबल्स */
         .msg-row { display: flex; flex-direction: column; max-width: 78%; position: relative; }
         .msg-row.sent { align-self: flex-end; }
         .msg-row.received { align-self: flex-start; }
@@ -114,6 +109,9 @@
         .msg-footer {
             display: inline-flex; align-items: center; gap: 4px; float: right;
             margin-left: 10px; margin-top: 3px; font-size: 10.5px; color: rgba(233, 237, 239, 0.65);
+        }
+        .seen-countdown {
+            color: #ffbc38; font-weight: 600; font-size: 10px;
         }
         .ticks { font-size: 12px; letter-spacing: -2px; }
         .ticks.read { color: #53bdeb; }
@@ -165,19 +163,17 @@
 </head>
 <body>
 
-    <!-- 1. लॉक स्क्रीन -->
     <div id="lock-screen">
         <div class="lock-icon">🔒</div>
         <h2>Private Chat</h2>
         <p>आगे बढ़ने के लिए पासवर्ड डालें</p>
         <div id="device-id-display" class="device-id-box">Device ID: ...</div>
         <input type="password" id="password-input" placeholder="Password दर्ज करें..." onkeypress="if(event.key==='Enter') unlockChat()">
-        <button onclick="unlockChat()">Unlock</button>
+        <button id="unlock-btn" onclick="unlockChat()">Unlock</button>
         <div id="error-msg">गलत पासवर्ड! कृपया फिर से कोशिश करें।</div>
         <div id="lock-reason"></div>
     </div>
 
-    <!-- 2. WhatsApp चैट स्क्रीन -->
     <div id="chat-screen">
         <div class="wa-header">
             <div class="wa-user-info">
@@ -214,7 +210,6 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getDatabase, ref, push, onChildAdded, onChildChanged, onChildRemoved, onValue, set, update, remove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
-        // अपना Firebase Config यहाँ पेस्ट करें
         const firebaseConfig = {
             apiKey: "YOUR_API_KEY",
             authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
@@ -225,20 +220,46 @@
             appId: "YOUR_APP_ID"
         };
 
-        // उनके लिए पासवर्ड
-        const SECRET_PASSWORD = "471606";
+        // SHA-256 हैश
+        const SECRET_PASSWORD_HASH = "e629fa6598d732768f7c726b4b621236f9cfba70b9d968d7f89972e653357477";
 
-        // अपने डिवाइस की ID यहाँ डालें (स्टेप 2 देखें)
+        // अपने डिवाइस की ID यहाँ डालें
         const OWNER_DEVICE_ID = "PASTE_YOUR_DEVICE_ID_HERE";
 
-        // 1 मिनट (60 सेकंड) रिप्लाई न आने पर ऑटो-लॉक
         const AUTO_LOCK_SECONDS = 60;
+        const DELETE_AFTER_SEEN_SECONDS = 60;
 
-        const app = initializeApp(firebaseConfig);
-        const db = getDatabase(app);
-        const messagesRef = ref(db, 'wa_private_chat/messages');
-        const typingRef = ref(db, 'wa_private_chat/typing');
-        const connectedRef = ref(db, '.info/connected');
+        function showError(msg) {
+            const err = document.getElementById("error-msg");
+            err.textContent = msg;
+            err.style.display = "block";
+        }
+
+        window.addEventListener("error", (e) => {
+            showError(`JS Error: ${e.message || "Script error"}`);
+        });
+
+        window.addEventListener("unhandledrejection", (e) => {
+            showError(`Error: ${e.reason?.message || "Promise failed"}`);
+        });
+
+        let db = null;
+        let messagesRef = null;
+        let typingRef = null;
+        let connectedRef = null;
+
+        try {
+            if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith("YOUR_")) {
+                showError("चेतावनी: firebaseConfig में असली API Key और Database URL डालना बाकी है।");
+            }
+            const app = initializeApp(firebaseConfig);
+            db = getDatabase(app);
+            messagesRef = ref(db, 'wa_private_chat/messages');
+            typingRef = ref(db, 'wa_private_chat/typing');
+            connectedRef = ref(db, '.info/connected');
+        } catch (err) {
+            showError(`Firebase Init Error: ${err.message}`);
+        }
 
         function getOrCreateDeviceId() {
             let id = localStorage.getItem("privateChatDeviceId");
@@ -252,6 +273,18 @@
             return id;
         }
 
+        async function sha256Hex(text) {
+            if (crypto && crypto.subtle) {
+                const encoder = new TextEncoder();
+                const data = encoder.encode(text);
+                const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+                return Array.from(new Uint8Array(hashBuffer))
+                    .map(b => b.toString(16).padStart(2, "0"))
+                    .join("");
+            }
+            throw new Error("Secure crypto API उपलब्ध नहीं है (HTTPS जांचें)।");
+        }
+
         const currentDeviceId = getOrCreateDeviceId();
         const isOwnerDevice = currentDeviceId === OWNER_DEVICE_ID;
         let currentRole = isOwnerDevice ? "owner" : "guest";
@@ -262,6 +295,8 @@
         let listenersAttached = false;
         let replyTarget = null;
         let typingTimeout = null;
+        const messageCache = new Map();
+        const perMessageTimers = new Map();
 
         document.getElementById("device-id-display").textContent = `Device ID: ${currentDeviceId}`;
 
@@ -288,6 +323,52 @@
             return document.getElementById("chat-screen").style.display === "flex";
         }
 
+        function clearPerMessageTimer(msgId) {
+            if (perMessageTimers.has(msgId)) {
+                clearInterval(perMessageTimers.get(msgId));
+                perMessageTimers.delete(msgId);
+            }
+        }
+
+        function clearAllPerMessageTimers() {
+            perMessageTimers.forEach((intervalId) => clearInterval(intervalId));
+            perMessageTimers.clear();
+        }
+
+        function updateSeenCountdownLabel(msgId, leftSec) {
+            const el = document.getElementById(`seen-left-${msgId}`);
+            if (el) {
+                el.textContent = `${Math.max(0, leftSec)}s`;
+            }
+        }
+
+        function scheduleDeleteAfterSeen(msgId, data) {
+            clearPerMessageTimer(msgId);
+            if (!data || !data.seen || !data.seenAt) return;
+
+            const elapsedSec = Math.floor((Date.now() - data.seenAt) / 1000);
+            let leftSec = DELETE_AFTER_SEEN_SECONDS - elapsedSec;
+
+            if (leftSec <= 0) {
+                deleteMessage(msgId);
+                return;
+            }
+
+            updateSeenCountdownLabel(msgId, leftSec);
+
+            const intervalId = setInterval(() => {
+                leftSec -= 1;
+                updateSeenCountdownLabel(msgId, leftSec);
+
+                if (leftSec <= 0) {
+                    clearPerMessageTimer(msgId);
+                    deleteMessage(msgId);
+                }
+            }, 1000);
+
+            perMessageTimers.set(msgId, intervalId);
+        }
+
         function startReplyTimer() {
             clearInterval(countdownInterval);
             remainingSeconds = AUTO_LOCK_SECONDS;
@@ -311,7 +392,9 @@
 
         function showLockScreen(reasonText) {
             clearInterval(countdownInterval);
+            clearAllPerMessageTimers();
             setTypingStatus(false);
+
             document.getElementById("password-input").value = "";
             document.getElementById("error-msg").style.display = "none";
             emojiPickerEl.style.display = "none";
@@ -340,9 +423,7 @@
 
         function openChatUI(role) {
             if (!navigator.onLine) {
-                const err = document.getElementById("error-msg");
-                err.textContent = "आप ऑफ़लाइन हैं! कृपया इंटरनेट चालू करें।";
-                err.style.display = "block";
+                showError("आप ऑफ़लाइन हैं! कृपया इंटरनेट चालू करें।");
                 return;
             }
 
@@ -350,132 +431,52 @@
             document.getElementById("lock-screen").style.display = "none";
             document.getElementById("chat-screen").style.display = "flex";
             document.getElementById("lock-reason").style.display = "none";
+            document.getElementById("error-msg").style.display = "none";
             attachRealtimeListeners();
             startReplyTimer();
+
+            messageCache.forEach((data, msgId) => {
+                if (data.sender !== currentRole && !data.seen && messagesRef) {
+                    const seenTimestamp = Date.now();
+                    update(ref(db, `wa_private_chat/messages/${msgId}`), {
+                        seen: true,
+                        seenAt: seenTimestamp
+                    }).catch(() => {});
+                } else if (data.seen && data.seenAt) {
+                    scheduleDeleteAfterSeen(msgId, data);
+                }
+            });
         }
 
-        // ऑफ़लाइन होते ही तुरंत लॉक
         window.addEventListener("offline", () => {
             autoLockChat("इंटरनेट बंद (Offline) होने के कारण चैट लॉक हो गई है।");
         });
 
-        // सर्वर कनेक्शन टूटने पर लॉक
-        onValue(connectedRef, (snap) => {
-            if (snap.val() === true) {
-                hasEverConnected = true;
-            } else if (hasEverConnected && isChatOpen()) {
-                autoLockChat("कनेक्शन टूटने (Offline) के कारण चैट लॉक हो गई है।");
-            }
-        });
+        if (connectedRef) {
+            onValue(connectedRef, (snap) => {
+                if (snap.val() === true) {
+                    hasEverConnected = true;
+                } else if (hasEverConnected && isChatOpen()) {
+                    autoLockChat("कनेक्शन टूटने (Offline) के कारण चैट लॉक हो गई है।");
+                }
+            });
+        }
 
-        // टैब या ऐप से बाहर जाने पर लॉक
         document.addEventListener("visibilitychange", () => {
             if (document.hidden && isChatOpen()) {
                 autoLockChat("पेज से बाहर जाने के कारण चैट लॉक हो गई है।");
             }
         });
 
-        // अपने डिवाइस (Device ID मैच होने) पर बिना पासवर्ड चैट खोलें
         window.addEventListener("DOMContentLoaded", () => {
             if (isOwnerDevice && navigator.onLine) {
                 openChatUI("owner");
             }
         });
 
-        window.unlockChat = function() {
-            const errorBox = document.getElementById("error-msg");
-            errorBox.textContent = "गलत पासवर्ड! कृपया फिर से कोशिश करें।";
+        window.unlockChat = async function() {
+            document.getElementById("error-msg").style.display = "none";
 
             if (!navigator.onLine) {
-                errorBox.textContent = "आप ऑफ़लाइन हैं! पहले इंटरनेट चालू करें।";
-                errorBox.style.display = "block";
-                return;
-            }
-
-            const enteredPass = document.getElementById("password-input").value;
-
-            if (enteredPass === SECRET_PASSWORD) {
-                openChatUI(isOwnerDevice ? "owner" : "guest");
-            } else {
-                errorBox.style.display = "block";
-            }
-        };
-
-        function setTypingStatus(isTyping) {
-            set(ref(db, `wa_private_chat/typing/${currentRole}`), isTyping);
-        }
-
-        window.handleTyping = function() {
-            if (!isChatOpen() || !navigator.onLine) return;
-            setTypingStatus(true);
-            clearTimeout(typingTimeout);
-            typingTimeout = setTimeout(() => {
-                setTypingStatus(false);
-            }, 1500);
-        };
-
-        window.setReply = function(msgId, text) {
-            replyTarget = { id: msgId, text };
-            document.getElementById("active-reply-text").textContent = `Replying to: ${text}`;
-            document.getElementById("active-reply-bar").style.display = "flex";
-            document.getElementById("msg-input").focus();
-        };
-
-        window.clearReply = function() {
-            replyTarget = null;
-            document.getElementById("active-reply-bar").style.display = "none";
-        };
-
-        window.deleteMessage = function(msgId) {
-            remove(ref(db, `wa_private_chat/messages/${msgId}`));
-        };
-
-        window.sendMessage = function() {
-            if (!navigator.onLine) {
-                autoLockChat("इंटरनेट बंद होने के कारण चैट लॉक हो गई है।");
-                return;
-            }
-
-            const input = document.getElementById("msg-input");
-            const text = input.value.trim();
-            if (text === "") return;
-
-            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            const payload = {
-                sender: currentRole,
-                senderDeviceId: currentDeviceId,
-                text: text,
-                time: time,
-                seen: false
-            };
-
-            if (replyTarget) {
-                payload.replyTo = replyTarget.text;
-            }
-
-            push(messagesRef, payload);
-            input.value = "";
-            setTypingStatus(false);
-            clearReply();
-            emojiPickerEl.style.display = "none";
-            startReplyTimer();
-        };
-
-        function renderMessageRow(msgId, data) {
-            const isSent = data.sender === currentRole;
-            const row = document.createElement("div");
-            row.className = `msg-row ${isSent ? "sent" : "received"}`;
-            row.id = `msg-${msgId}`;
-
-            let replyHtml = "";
-            if (data.replyTo) {
-                replyHtml = `<div class="reply-preview-box"><div class="reply-sender">Quoted Message</div>${escapeHtml(data.replyTo)}</div>`;
-            }
-
-            const ticksHtml = isSent
-                ? `<span class="ticks ${data.seen ? "read" : ""}">${data.seen ? "✓✓" : "✓"}</span>`
-                : "";
-
-            const bubble = document.createElement("div");
-            bubble.className = "msg-bubble";
-            bubble.innerHTML = `${replyHtml}${escapeHtml(data.text
+                showError("आप ऑफ़लाइन हैं! पहले इंटरनेट चालू करें।");
+                ret
