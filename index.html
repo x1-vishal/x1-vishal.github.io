@@ -1,144 +1,184 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Examination Result</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Private Space</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background: linear-gradient(135deg, #1a1a2e, #16213e); height: 100vh; display: flex; justify-content: center; align-items: center; color: #fff; }
 
-<style>
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-    font-family: 'Segoe UI', sans-serif;
-}
+        /* लॉक स्क्रीन स्टाइल */
+        #lock-screen {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(10px);
+            padding: 35px 25px;
+            border-radius: 20px;
+            text-align: center;
+            width: 90%;
+            max-width: 350px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        #lock-screen h2 { margin-bottom: 10px; font-size: 22px; color: #ff758c; }
+        #lock-screen p { font-size: 13px; color: #ccc; margin-bottom: 20px; }
+        #lock-screen input, #lock-screen select {
+            width: 100%; padding: 12px; margin-bottom: 15px; border-radius: 10px;
+            border: none; background: rgba(255, 255, 255, 0.15); color: #fff; font-size: 15px; outline: none;
+        }
+        #lock-screen select option { background: #1a1a2e; color: #fff; }
+        #lock-screen button {
+            width: 100%; padding: 12px; border: none; border-radius: 10px;
+            background: linear-gradient(45deg, #ff758c, #ff7eb3); color: white;
+            font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.3s;
+        }
+        #lock-screen button:hover { opacity: 0.9; }
+        #error-msg { color: #ff6b6b; font-size: 13px; margin-top: 10px; display: none; }
 
-body {
-    height: 100vh;
-    background: linear-gradient(135deg, #1d2671, #c33764);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-}
+        /* चैट बॉक्स स्टाइल */
+        #chat-screen {
+            display: none; flex-direction: column; width: 100%; max-width: 450px;
+            height: 100vh; max-height: 750px; background: #0f172a;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5); overflow: hidden;
+        }
+        @media (min-width: 500px) { #chat-screen { height: 90vh; border-radius: 20px; border: 1px solid #1e293b; } }
 
-/* Glass Effect Card */
-.card {
-    background: rgba(255, 255, 255, 0.15);
-    backdrop-filter: blur(15px);
-    padding: 30px;
-    border-radius: 20px;
-    width: 320px;
-    text-align: center;
-    box-shadow: 0 15px 35px rgba(0,0,0,0.3);
-    animation: fadeIn 1s ease-in-out;
-    border: 1px solid rgba(255,255,255,0.2);
-}
+        .chat-header {
+            background: #1e293b; padding: 15px 20px; display: flex;
+            justify-content: space-between; align-items: center; border-bottom: 1px solid #334155;
+        }
+        .chat-header h3 { font-size: 17px; color: #ff7eb3; }
+        .lock-btn {
+            background: #ef4444; color: white; border: none; padding: 6px 12px;
+            border-radius: 8px; font-size: 12px; cursor: pointer;
+        }
 
-/* Logo */
-.logo {
-    width: 80px;
-    margin-bottom: 10px;
-}
+        #messages {
+            flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+        }
+        .msg {
+            max-width: 75%; padding: 10px 14px; border-radius: 15px; font-size: 14px; line-height: 1.4; word-wrap: break-word;
+        }
+        .msg.me { align-self: flex-end; background: linear-gradient(45deg, #ff758c, #ff7eb3); color: #fff; border-bottom-right-radius: 3px; }
+        .msg.other { align-self: flex-start; background: #1e293b; color: #f1f5f9; border-bottom-left-radius: 3px; }
+        .msg-meta { font-size: 10px; opacity: 0.75; margin-top: 4px; display: block; text-align: right; }
 
-/* Heading */
-h2 {
-    margin-bottom: 20px;
-    color: #fff;
-    font-size: 18px;
-    font-weight: 600;
-}
-
-/* Input */
-input {
-    width: 100%;
-    padding: 12px;
-    border-radius: 10px;
-    border: none;
-    margin-bottom: 15px;
-    font-size: 15px;
-    outline: none;
-}
-
-/* Button */
-button {
-    width: 100%;
-    padding: 12px;
-    border: none;
-    border-radius: 10px;
-    background: #ffffff;
-    color: #333;
-    font-size: 16px;
-    cursor: pointer;
-    transition: 0.3s;
-    font-weight: bold;
-}
-
-button:hover {
-    background: #ddd;
-}
-
-/* Footer */
-.footer {
-    margin-top: 12px;
-    font-size: 12px;
-    color: #eee;
-}
-
-/* Animation */
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(25px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-</style>
-
+        .chat-input {
+            display: flex; padding: 12px; background: #1e293b; gap: 10px; border-top: 1px solid #334155;
+        }
+        .chat-input input {
+            flex: 1; padding: 12px 15px; border-radius: 25px; border: none;
+            background: #0f172a; color: #fff; font-size: 14px; outline: none;
+        }
+        .chat-input button {
+            background: #ff758c; color: white; border: none; padding: 0 20px;
+            border-radius: 25px; font-weight: bold; cursor: pointer;
+        }
+    </style>
 </head>
-
 <body>
 
-<div class="card">
+    <!-- 1. प्राइवेसी लॉक स्क्रीन -->
+    <div id="lock-screen">
+        <h2>🔒 Private Space</h2>
+        <p>अंदर जाने के लिए अपना नाम चुनें और पासवर्ड डालें</p>
+        <select id="user-select">
+            <option value="Me">मैं (You)</option>
+            <option value="Her">वो (Her)</option>
+        </select>
+        <input type="password" id="password-input" placeholder="Secret Password डालें...">
+        <button onclick="unlockChat()">Unlock Chat</button>
+        <div id="error-msg">गलत पासवर्ड! कृपया फिर से कोशिश करें।</div>
+    </div>
 
-    <!-- Logo -->
-    <img src="logo.png" class="logo" alt="Board Logo">
+    <!-- 2. चैट बॉक्स स्क्रीन -->
+    <div id="chat-screen">
+        <div class="chat-header">
+            <h3>❤️ Only Us</h3>
+            <button class="lock-btn" onclick="lockChat()">Lock Now</button>
+        </div>
+        <div id="messages"></div>
+        <div class="chat-input">
+            <input type="text" id="msg-input" placeholder="मैसेज लिखें..." onkeypress="if(event.key==='Enter') sendMessage()">
+            <button onclick="sendMessage()">Send</button>
+        </div>
+    </div>
 
-    <!-- Heading -->
-    <h2>9th & 11th Examination Result 2025-26</h2>
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getDatabase, ref, push, onChildAdded } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
-    <!-- Input -->
-    <input type="number" id="roll" placeholder="Enter Roll Number">
+        // ⚠️ यहाँ अपना Firebase Config पेस्ट करें (स्टेप 2 देखें)
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+            databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT_ID.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
 
-    <!-- Button -->
-    <button onclick="checkResult()">View Result</button>
+        // अपना सीक्रेट पासवर्ड यहाँ सेट करें
+        const SECRET_PASSWORD = "1432"; 
 
-    <!-- Footer -->
-    <div class="footer">Powered by EMS Portal</div>
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const messagesRef = ref(db, 'private_chat');
+        let currentUser = "";
 
-</div>
+        window.unlockChat = function() {
+            const enteredPass = document.getElementById("password-input").value;
+            currentUser = document.getElementById("user-select").value;
 
-<script>
-function checkResult() {
-    let roll = document.getElementById("roll").value.trim();
+            if (enteredPass === SECRET_PASSWORD) {
+                document.getElementById("lock-screen").style.display = "none";
+                document.getElementById("chat-screen").style.display = "flex";
+                loadMessages();
+            } else {
+                document.getElementById("error-msg").style.display = "block";
+            }
+        };
 
-    if (roll === "") {
-        alert("Please enter your roll number");
-        return;
-    }
+        window.lockChat = function() {
+            document.getElementById("password-input").value = "";
+            document.getElementById("error-msg").style.display = "none";
+            document.getElementById("chat-screen").style.display = "none";
+            document.getElementById("lock-screen").style.display = "block";
+        };
 
-    if (roll.length < 11) {
-        alert("Please enter valid roll number!");
-        return;
-    }
+        window.sendMessage = function() {
+            const input = document.getElementById("msg-input");
+            const text = input.value.trim();
+            if (text === "") return;
 
-    let url = "https://ems.educationportal3.in/public/marksheet/" + roll;
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            push(messagesRef, {
+                sender: currentUser,
+                text: text,
+                time: time
+            });
+            input.value = "";
+        };
 
-    window.open(url, "_blank");
-}
-</script>
+        let isLoaded = false;
+        function loadMessages() {
+            if (isLoaded) return;
+            isLoaded = true;
 
+            onChildAdded(messagesRef, (snapshot) => {
+                const data = snapshot.val();
+                const msgDiv = document.createElement("div");
+                msgDiv.classList.add("msg");
+                msgDiv.classList.add(data.sender === currentUser ? "me" : "other");
+
+                msgDiv.innerHTML = `${data.text} <span class="msg-meta">${data.time}</span>`;
+                const messagesBox = document.getElementById("messages");
+                messagesBox.appendChild(msgDiv);
+                messagesBox.scrollTop = messagesBox.scrollHeight;
+            });
+        }
+    </script>
 </body>
 </html>
